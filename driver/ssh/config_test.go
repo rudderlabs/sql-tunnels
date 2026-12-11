@@ -58,3 +58,50 @@ func TestSSHConfigDecodeWithDSN(t *testing.T) {
 		}
 	})
 }
+
+func TestSSHConfigEncodeWithDSNEscapesUser(t *testing.T) {
+	dsn := "postgres://user:password@host:5439/db?sslmode=disable"
+	config := Config{
+		User:       "bad user@x/y",
+		Port:       22,
+		Host:       "ssh_host",
+		PrivateKey: []byte("-----BEGIN OPENSSH PRIVATE KEY-----secret"),
+	}
+
+	encoded, err := config.EncodeWithDSN(dsn)
+	require.NoError(t, err)
+
+	decoded := &Config{}
+	whDSN, err := decoded.DecodeFromDSN(encoded)
+	require.NoError(t, err)
+	require.Equal(t, dsn, whDSN)
+	require.Equal(t, config.User, decoded.User)
+	require.Equal(t, "ssh_host", decoded.Host)
+	require.Equal(t, config.PrivateKey, decoded.PrivateKey)
+}
+
+func TestSSHConfigEncodeWithDSNRejectsInvalidHost(t *testing.T) {
+	for _, host := range []string{"", "h/x", "u@h", "h?x", "h#x", "h:1", "h x"} {
+		_, err := (&Config{User: "u", Host: host, Port: 22, PrivateKey: []byte("k")}).EncodeWithDSN("postgres://u:p@db:5432/x")
+		require.ErrorIs(t, err, ErrInvalidSSHHost, host)
+	}
+}
+
+func TestSSHConfigErrorsDoNotLeakDSN(t *testing.T) {
+	const secret = "PRIVATEKEYMATERIAL"
+	encodedDSN := "postgres://a b@h:22/u:dbpassword@db:5432/x?ssh_private_key=" + secret
+
+	_, err := (&Config{}).DecodeFromDSN(encodedDSN)
+	require.Error(t, err)
+	require.NotContains(t, err.Error(), secret)
+	require.NotContains(t, err.Error(), "dbpassword")
+
+	_, err = (&Driver{}).OpenConnector(encodedDSN)
+	require.Error(t, err)
+	require.NotContains(t, err.Error(), secret)
+	require.NotContains(t, err.Error(), "dbpassword")
+
+	_, err = (&Config{User: "u", Host: "h", Port: 22, PrivateKey: []byte(secret)}).EncodeWithDSN("postgres://u:dbpassword@db:5432/x\x7f")
+	require.Error(t, err)
+	require.NotContains(t, err.Error(), "dbpassword")
+}

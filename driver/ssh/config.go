@@ -15,10 +15,26 @@ type Config struct {
 	PrivateKey []byte
 }
 
+// ErrInvalidSSHHost is returned when the ssh host would alter the structure of the encoded DSN.
+var ErrInvalidSSHHost = errors.New("invalid ssh host")
+
+// redactURLError strips the URL from a *url.Error. The DSNs handled here carry the
+// ssh private key and the warehouse credentials, so they must never end up in an error.
+func redactURLError(err error) error {
+	if urlErr, ok := errors.AsType[*url.Error](err); ok {
+		return urlErr.Err
+	}
+	return err
+}
+
 func (conf *Config) EncodeWithDSN(base string) (string, error) {
+	if conf.Host == "" || strings.ContainsAny(conf.Host, "/@?#:[] \t\r\n") {
+		return "", ErrInvalidSSHHost
+	}
+
 	parsed, err := url.Parse(base)
 	if err != nil {
-		return "", fmt.Errorf("cannot parse DSN during encode: %w", err)
+		return "", fmt.Errorf("cannot parse DSN during encode: %w", redactURLError(err))
 	}
 
 	values := parsed.Query()
@@ -33,14 +49,14 @@ func (conf *Config) EncodeWithDSN(base string) (string, error) {
 	}
 
 	return fmt.Sprintf(
-		"%s://%s@%s:%d/%s", split[0], conf.User, conf.Host, conf.Port, split[1],
+		"%s://%s@%s:%d/%s", split[0], url.User(conf.User).String(), conf.Host, conf.Port, split[1],
 	), nil
 }
 
 func (conf *Config) DecodeFromDSN(encodedDSN string) (dsn string, err error) {
 	parsed, err := url.Parse(encodedDSN)
 	if err != nil {
-		return "", fmt.Errorf("cannot parse DSN during decode: %w", err)
+		return "", fmt.Errorf("cannot parse DSN during decode: %w", redactURLError(err))
 	}
 
 	conf.User = parsed.User.Username()

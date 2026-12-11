@@ -48,7 +48,7 @@ func (driver *Driver) OpenConnector(name string) (driver.Connector, error) {
 
 	remoteParsed, err := url.Parse(remoteHostDSN)
 	if err != nil {
-		return nil, fmt.Errorf("parsing the remote host dsn: %w", err)
+		return nil, fmt.Errorf("parsing the remote host dsn: %w", redactURLError(err))
 	}
 
 	remotePort, _ := strconv.Atoi(remoteParsed.Port())
