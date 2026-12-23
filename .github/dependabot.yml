@@ -9,6 +9,10 @@ updates:
     directory: "/"
     schedule:
       interval: "daily"
+    cooldown:
+      default-days: 7
+      exclude:
+        - "github.com/rudderlabs/*"
     groups:
       all:
         patterns:
@@ -20,6 +24,10 @@ updates:
     directory: "/"
     schedule:
       interval: "daily"
+    cooldown:
+      default-days: 7
+      exclude:
+        - "rudderlabs/*"
     ignore:
       # v1.1.0 fails at workflow startup; keep the v1.0.4 pin.
       - dependency-name: "golang/govulncheck-action"
@@ -28,3 +36,7 @@ updates:
     directory: "/"
     schedule:
       interval: "daily"
+    cooldown:
+      default-days: 7
+      exclude:
+        - "rudderstack/*"
